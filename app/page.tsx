@@ -7,6 +7,7 @@ import { EntrantLists } from "./entrant-lists";
 import { LoginForm } from "./login-form";
 import { RaffleControls } from "./raffle-controls";
 import { RealtimeListener } from "./realtime-listener";
+import { SettingsPanel } from "./settings-panel";
 import { ThemeToggle } from "./theme-toggle";
 import { isAuthenticated } from "@/lib/auth";
 import { loadPityRows, loadRaffleState, loadActionLogs } from "@/lib/supabase";
@@ -47,11 +48,18 @@ async function AuthButtons() {
     return null;
   }
 
-  const logs = await loadActionLogs();
+  const [logs, raffle] = await Promise.all([
+    loadActionLogs(),
+    loadRaffleState(),
+  ]);
+
+  const subLuck = "error" in raffle ? 1 : raffle.state.subLuck;
+  const maxTickets = "error" in raffle ? 5 : raffle.state.maxTickets;
 
   return (
     <div className="flex items-center gap-2">
       <ActionLogButton entries={logs} />
+      <SettingsPanel subLuck={subLuck} maxTickets={maxTickets} />
       <form action={logout}>
         <button
           type="submit"
@@ -94,6 +102,7 @@ async function EntrantView() {
               status={raffle.state.status}
               winnerCount={raffle.state.winnerCount}
               subLuck={raffle.state.subLuck}
+              maxTickets={raffle.state.maxTickets}
             />
           </div>
         </div>

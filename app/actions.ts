@@ -15,6 +15,7 @@ import {
   finalizeRaffle,
   moveWinnerToLosers,
   setSubLuck,
+  setMaxTickets,
   clearAllEntrants as clearAllEntrantsFromDb,
   resetRaffleEntries,
   updateTicketCount,
@@ -50,6 +51,7 @@ export async function logout() {
 
 export type EntrantActionState = {
   error?: string;
+  message?: string;
 };
 
 async function requireEditor(): Promise<EntrantActionState | null> {
@@ -174,7 +176,26 @@ export async function updateSubLuck(
   }
 
   revalidatePath("/");
-  return {};
+  return { message: `Subscriber luck saved: ${value}×` };
+}
+
+export async function updateMaxTickets(
+  _previous: EntrantActionState,
+  formData: FormData,
+): Promise<EntrantActionState> {
+  const denied = await requireEditor();
+  if (denied) {
+    return denied;
+  }
+
+  const value = Number(formData.get("max_tickets"));
+  const result = await setMaxTickets(value);
+  if (result.error) {
+    return result;
+  }
+
+  revalidatePath("/");
+  return { message: `Max tickets saved: ${value}` };
 }
 
 export async function clearEntrants(): Promise<EntrantActionState> {

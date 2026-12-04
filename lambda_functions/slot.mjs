@@ -42,7 +42,7 @@ export const handler = async (event) => {
     try {
         const { data: raffle, error: raffleError } = await supabase
             .from('raffle_state')
-            .select('status')
+            .select('status, max_tickets')
             .eq('id', 1)
             .maybeSingle();
 
@@ -80,7 +80,11 @@ export const handler = async (event) => {
             return chat(`@${username} has already entered this giveaway.`);
         }
 
-        const nextTickets = Number(user.pity_tickets ?? 0) + 1;
+        const rawNext = Number(user.pity_tickets ?? 0) + 1;
+        const maxTickets = Number(raffle.max_tickets);
+        const nextTickets = Number.isInteger(maxTickets) && maxTickets >= 1
+            ? Math.min(rawNext, maxTickets)
+            : rawNext;
         const { error: updateError } = await supabase
             .from('pity_system')
             .update({ pity_tickets: nextTickets, is_loser: false, is_subscriber: isSubscriber })

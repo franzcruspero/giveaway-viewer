@@ -19,6 +19,7 @@ export type RaffleState = {
   lastWinners: string[];
   drawnUsernames: string[];
   subLuck: number;
+  maxTickets: number;
 };
 
 export type ActionLogEntry = {
@@ -73,6 +74,7 @@ const fixtureRaffle = {
   last_winners: ["nova", "pixel"],
   drawn_usernames: ["nova", "pixel"],
   sub_luck: 3,
+  max_tickets: 5,
 };
 
 let fixtureActionLogs: ActionLogEntry[] = [
@@ -363,6 +365,14 @@ function subLuckValue(value: unknown): number {
   return Math.min(luck, 10);
 }
 
+function maxTicketsValue(value: unknown): number {
+  const tickets = Number(value);
+  if (!Number.isInteger(tickets) || tickets < 1) {
+    return 5;
+  }
+  return Math.min(tickets, 999);
+}
+
 function raffleStatus(value: unknown): RaffleStatus {
   if (value === "open" || value === "closed" || value === "ended") {
     return value;
@@ -406,6 +416,7 @@ function readFixtureRaffle(): { state: RaffleState } {
       lastWinners: usernameList(fixtureRaffle.last_winners),
       drawnUsernames: usernameList(fixtureRaffle.drawn_usernames),
       subLuck: subLuckValue(fixtureRaffle.sub_luck),
+      maxTickets: maxTicketsValue(fixtureRaffle.max_tickets),
     },
   };
 }
@@ -552,7 +563,7 @@ export async function loadRaffleState(): Promise<
 
   const { data, error } = await supabase
     .from("raffle_state")
-    .select("status, winner_count, last_winners, drawn_usernames, sub_luck")
+    .select("status, winner_count, last_winners, drawn_usernames, sub_luck, max_tickets")
     .eq("id", 1)
     .maybeSingle();
 
@@ -575,6 +586,7 @@ export async function loadRaffleState(): Promise<
       lastWinners: usernameList(data.last_winners),
       drawnUsernames: usernameList(data.drawn_usernames),
       subLuck: subLuckValue(data.sub_luck),
+      maxTickets: maxTicketsValue(data.max_tickets),
     },
   };
 }
@@ -605,6 +617,52 @@ export async function setSubLuck(value: number): Promise<WriteResult> {
   if (!data?.length) {
     return { error: "Could not update the raffle." };
   }
+  return {};
+}
+
+export async function setMaxTickets(value: number): Promise<WriteResult> {
+  if (!Number.isInteger(value) || value < 1 || value > 999) {
+    return { error: "Max tickets must be a whole number from 1 to 999." };
+  }
+  if (usingFixtures()) {
+    fixtureRaffle.max_tickets = value;
+    for (const row of fixtureEntrants) {
+      if (row.pity_tickets > value) {
+        row.pity_tickets = value;
+      }
+    }
+    return {};
+  }
+
+  const supabase = createSupabase();
+  if ("error" in supabase) {
+    return supabase;
+  }
+
+  const { data, error } = await supabase
+    .from("raffle_state")
+    .update({ max_tickets: value })
+    .eq("id", 1)
+    .select("id");
+
+  if (error) {
+    return raffleWriteError(error);
+  }
+  if (!data?.length) {
+    return { error: "Could not update the raffle." };
+  }
+
+  // Clamp all entrants who exceed the new cap
+  const { error: clampError } = await supabase
+    .from("pity_system")
+    .update({ pity_tickets: value })
+    .gt("pity_tickets", value);
+
+  if (clampError) {
+    console.error("pity_system clamp failed", clampError.message);
+    return { error: "Max tickets saved but could not clamp existing entrants." };
+  }
+
   return {};
 }
 

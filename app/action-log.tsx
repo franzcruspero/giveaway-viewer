@@ -1,11 +1,10 @@
 "use client";
 
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ActionLogEntry } from "@/lib/supabase";
 
-function formatTime(isoString: string): string {
+function formatTime(isoString: string, now: Date): string {
   const date = new Date(isoString);
-  const now = new Date();
   const diffSeconds = Math.floor((now.getTime() - date.getTime()) / 1000);
 
   if (diffSeconds < 60) return "just now";
@@ -32,6 +31,11 @@ function actionLabel(actionType: string): string {
 
 export function ActionLogButton({ entries }: { entries: ActionLogEntry[] }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const [now, setNow] = useState<Date | null>(null);
+
+  useEffect(() => {
+    setNow(new Date());
+  }, []);
 
   function openModal() {
     dialogRef.current?.showModal();
@@ -105,7 +109,7 @@ export function ActionLogButton({ entries }: { entries: ActionLogEntry[] }) {
                       className="border-b border-zinc-100 hover:bg-zinc-50/50 dark:border-zinc-800/80 dark:hover:bg-zinc-900/30"
                     >
                       <td className="py-2 px-4 text-xs text-zinc-600 dark:text-zinc-400 whitespace-nowrap">
-                        {formatTime(entry.created_at)}
+                        {now ? formatTime(entry.created_at, now) : ""}
                       </td>
                       <td className="py-2 px-4 font-medium text-zinc-900 dark:text-zinc-100 whitespace-nowrap">
                         {actionLabel(entry.action_type)}
