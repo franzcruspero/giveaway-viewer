@@ -2,7 +2,7 @@
 
 import { createClient } from "@supabase/supabase-js";
 import { useActionState, useEffect, useState } from "react";
-import { endRaffle, resetEntries, updateSubLuck, type EntrantActionState } from "./actions";
+import { endRaffle, resetEntries, type EntrantActionState } from "./actions";
 import { ClearAllButton } from "./clear-all-button";
 import { ConfirmButton } from "./confirm-button";
 import type { RaffleStatus } from "@/lib/supabase";
@@ -24,29 +24,43 @@ function asSubLuck(value: unknown): number | null {
   return luck;
 }
 
+function asMaxTickets(value: unknown): number | null {
+  const tickets = Number(value);
+  if (!Number.isInteger(tickets) || tickets < 1) {
+    return null;
+  }
+  return tickets;
+}
+
 export function RaffleControls({
   status,
   winnerCount,
   subLuck,
+  maxTickets,
 }: {
   status: RaffleStatus;
   winnerCount: number;
   subLuck: number;
+  maxTickets: number;
 }) {
   const [liveStatus, setLiveStatus] = useState(status);
   const [liveCount, setLiveCount] = useState(winnerCount);
-  const [luck, setLuck] = useState({ saved: subLuck, draft: subLuck });
-  const [synced, setSynced] = useState({ status, winnerCount, subLuck });
+  const [liveLuck, setLiveLuck] = useState(subLuck);
+  const [liveMaxTickets, setLiveMaxTickets] = useState(maxTickets);
+  const [synced, setSynced] = useState({ status, winnerCount, subLuck, maxTickets });
   if (
     status !== synced.status ||
     winnerCount !== synced.winnerCount ||
-    subLuck !== synced.subLuck
+    subLuck !== synced.subLuck ||
+    maxTickets !== synced.maxTickets
   ) {
-    setSynced({ status, winnerCount, subLuck });
+    setSynced({ status, winnerCount, subLuck, maxTickets });
     setLiveStatus(status);
     setLiveCount(winnerCount);
-    setLuck({ saved: subLuck, draft: subLuck });
+    setLiveLuck(subLuck);
+    setLiveMaxTickets(maxTickets);
   }
+
   const [endState, endAction, endPending] = useActionState(
     endRaffle,
     initialState,
@@ -55,10 +69,7 @@ export function RaffleControls({
     resetEntries,
     initialState,
   );
-  const [luckState, luckAction, luckPending] = useActionState(
-    updateSubLuck,
-    initialState,
-  );
+
   useEffect(() => {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -86,10 +97,11 @@ export function RaffleControls({
           }
           const nextLuck = asSubLuck(row.sub_luck);
           if (nextLuck) {
-            setLuck((current) => ({
-              saved: nextLuck,
-              draft: current.draft === current.saved ? nextLuck : current.draft,
-            }));
+            setLiveLuck(nextLuck);
+          }
+          const nextMaxTickets = asMaxTickets(row.max_tickets);
+          if (nextMaxTickets) {
+            setLiveMaxTickets(nextMaxTickets);
           }
         },
       )
@@ -111,36 +123,7 @@ export function RaffleControls({
   return (
     <div className="flex flex-col gap-2">
       {liveStatus === "ended" ? (
-        <form action={luckAction} className="flex flex-col gap-2">
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">{statusLabel}</p>
-          <label className="flex flex-col gap-1 text-sm" htmlFor="sub-luck">
-            <span>Subscriber luck: {luck.draft}×</span>
-            <input
-              id="sub-luck"
-              name="sub_luck"
-              type="range"
-              min={1}
-              max={10}
-              step={1}
-              value={luck.draft}
-              disabled={luckPending}
-              onChange={(event) => {
-                const next = asSubLuck(event.currentTarget.value);
-                if (next) {
-                  setLuck((current) => ({ ...current, draft: next }));
-                }
-              }}
-              className="w-full max-w-xs cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
-            />
-          </label>
-          <button
-            type="submit"
-            disabled={luckPending || luck.draft === luck.saved}
-            className="h-9 w-fit rounded-lg border border-zinc-300 px-3 text-sm cursor-pointer transition-colors hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent dark:border-zinc-700 dark:hover:bg-zinc-800 dark:disabled:hover:bg-transparent"
-          >
-            {luckPending ? "Saving…" : "Save"}
-          </button>
-        </form>
+        <p className="text-sm text-zinc-600 dark:text-zinc-400">{statusLabel}</p>
       ) : (
         <>
           <form action={endAction} className="flex flex-col gap-2">
@@ -149,7 +132,7 @@ export function RaffleControls({
                 {statusLabel}
                 <span className="text-zinc-600 dark:text-zinc-400">
                   {" "}
-                  · {winnerLabel} · Subscriber luck {luck.saved}×
+                  · {winnerLabel} · Subscriber luck {liveLuck}× · Max tickets {liveMaxTickets}
                 </span>
               </p>
               <ConfirmButton
@@ -186,11 +169,6 @@ export function RaffleControls({
       {resetState.error ? (
         <p role="alert" className="text-sm text-red-600 dark:text-red-400">
           {resetState.error}
-        </p>
-      ) : null}
-      {luckState.error ? (
-        <p role="alert" className="text-sm text-red-600 dark:text-red-400">
-          {luckState.error}
         </p>
       ) : null}
       <div className="mt-1 border-t border-zinc-200 pt-3 dark:border-zinc-800">

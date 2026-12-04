@@ -94,7 +94,7 @@ export const handler = async (event) => {
             return chat('Could not start the raffle.');
         }
         if (current.status !== 'ended') {
-            return chat('End the current raffle first.');
+            return chat('You forgot to close the raffle again Polar smh');
         }
 
         const { data, error } = await supabase
